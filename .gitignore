@@ -1,7 +1,9 @@
 # Pastas locais de desenvolvimento
 .idea/
-.claude/
 $HOME/
+
+# Permissões locais do Claude Code (o resto de .claude/ é versionado)
+.claude/settings.local.json
 
 # Segredos locais (usado por docker-compose.stack.yml)
 .env
