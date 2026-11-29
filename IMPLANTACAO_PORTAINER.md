@@ -109,6 +109,35 @@ As imagens estão fixadas por versão. Para atualizar, em *Stacks → terrace*,
 mude `TGDM_TAG` e `DFUNDCE_TAG` nas variáveis e clique em *Update the stack*
 com *Re-pull image* ligado. Atualize sempre os dois juntos.
 
+## Carregar uma malha nova
+
+Desde a 1.3.0, a imagem do miniserver não traz os CSVs: eles têm dados pessoais e não
+podem ir para o Docker Hub. A malha nova chega por uma pasta do servidor, montada só
+durante a carga. A carga troca o conteúdo da tabela numa transação só, então os lotes
+que saíram da malha não ficam no banco.
+
+1. Copie a malha para uma pasta do servidor, por exemplo `/opt/terrace/datasets`, com o
+   nome `malha_fundiaria_ceara.csv`. Se ela vier cifrada (`.csv.zst.gpg`):
+
+   ```bash
+   gpg -d malha_fundiaria_ceara_DDMMAAAA.csv.zst.gpg | zstd -d > /opt/terrace/datasets/malha_fundiaria_ceara.csv
+   chmod 755 /opt/terrace/datasets && chmod 644 /opt/terrace/datasets/malha_fundiaria_ceara.csv
+   ```
+
+   Os outros CSVs (municípios, regiões, assentamentos e reservatórios) só precisam ir se
+   também mudaram.
+2. Em *Stacks → terrace → Editor*, descomente o bloco `volumes` do serviço `tgdmserver`,
+   ajuste o caminho da pasta e mude a variável `IMPORTAR_DADOS_NA_INICIALIZACAO` para
+   `true`. Clique em *Update the stack*.
+3. Nos logs do `terrace-gdmserver`, espere o `RESUMO DA IMPORTAÇÃO UNIFICADA`. A malha
+   deve aparecer como `✓ SUCESSO`, com o número de lotes do CSV. As tabelas cujo CSV não
+   está na pasta aparecem como `✗ ERRO` (arquivo não encontrado) e ficam como estavam.
+4. Comente de novo o bloco `volumes`, volte `IMPORTAR_DADOS_NA_INICIALIZACAO` para `false`
+   e atualize a stack. Sem isso, cada reinício refaz a carga.
+5. Apague o CSV (e a cópia cifrada) do servidor: os dados já estão no banco.
+
+O dashboard percebe a carga nova em até 5 minutos e descarta o cache sozinho.
+
 ## Voltar à versão anterior
 
 Mude `TGDM_TAG=1.1.0` e `DFUNDCE_TAG=1.1.1` e atualize a stack. O volume é
