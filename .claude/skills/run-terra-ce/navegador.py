@@ -2,18 +2,20 @@
 
 Uso:
     navegador.py [--url URL] [--saida PASTA] [--janela 1500x900] [--limite SEGUNDOS] <<'EOF'
-    abrir
-    pagina "Exportar para o QGIS"
+    abrir ?pesquisa
+    digitar "Token de acesso" "$TOKEN"
+    clicar "Entrar"
     selecionar "Município" "Salitre"
     clicar "Gerar arquivos para o QGIS"
     foto salitre.png
     EOF
 
 Comandos (argumentos com espaço entre aspas):
-    abrir                       carrega o dashboard e abre a barra lateral
+    abrir [CAMINHO]             carrega o dashboard (mais CAMINHO, ex.: ?pesquisa) e abre a barra lateral
     pagina ROTULO               clica no botão da barra lateral
     radio OPCAO                 marca a opção de um st.radio
     selecionar ROTULO OPCAO     escolhe OPCAO no st.selectbox de rótulo ROTULO
+    digitar ROTULO TEXTO        preenche o st.text_input de rótulo ROTULO (não roda o script)
     clicar TEXTO                clica no botão que contém TEXTO
     esperar TEXTO [SEGUNDOS]    espera TEXTO aparecer
     foto ARQUIVO                captura a página inteira em PASTA/ARQUIVO
@@ -82,7 +84,9 @@ class Navegador:
 
     def abrirBarraLateral(self):
         # O app usa initial_sidebar_state="collapsed": a barra começa fechada em qualquer largura.
-        if self.pagina.get_by_test_id("stSidebar").get_attribute("aria-expanded") != "true":
+        # A ferramenta de pesquisadores (?pesquisa) não tem barra lateral.
+        barra = self.pagina.get_by_test_id("stSidebar")
+        if barra.count() and barra.get_attribute("aria-expanded") != "true":
             self.pagina.get_by_test_id("stExpandSidebarButton").click()
             self.pagina.wait_for_selector('[data-testid="stSidebar"][aria-expanded="true"]')
 
@@ -104,6 +108,9 @@ class Navegador:
         self.pagina.keyboard.type(opcao)
         self.pagina.get_by_role("option", name=opcao, exact=True).click()
         self.aguardarExecucao()
+
+    def digitar(self, rotulo, texto):
+        self.pagina.get_by_label(rotulo, exact=True).fill(texto)
 
     def clicar(self, texto):
         self.pagina.get_by_role("button").filter(has_text=texto).click()

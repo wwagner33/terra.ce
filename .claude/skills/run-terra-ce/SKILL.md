@@ -55,15 +55,19 @@ As mesmas variáveis valem para `estado`, `api` e `descer` dessa pilha.
 |---|---|
 | `pilha.sh estado` | mostra o que está no ar e quais dados o banco tem |
 | `pilha.sh api "geojson?municipio=salitre&tolerance=0"` | GET no miniserver com token válido |
+| `pilha.sh token-pesquisa [DIAS]` | token de pesquisador para a ferramenta `?pesquisa` (exportação para o QGIS) |
 | `pilha.sh reiniciar` | reinicia miniserver e dashboard (depois de mudar código); mantém o banco |
 | `pilha.sh descer` | para tudo e remove o container |
 
-Dirigir o dashboard (exemplo verificado; o pacote de Salitre fica pronto em 2 s):
+Dirigir o dashboard (exemplo verificado; o pacote de Salitre fica pronto em 2 s). Desde a
+1.3.1, a exportação para o QGIS não está no menu: abre em `?pesquisa`, com token de pesquisador.
 
 ```bash
-~/.cache/run-terra-ce/venv/bin/python .claude/skills/run-terra-ce/navegador.py <<'EOF'
-abrir
-pagina "Exportar para o QGIS"
+TOKEN=$(.claude/skills/run-terra-ce/pilha.sh token-pesquisa)
+~/.cache/run-terra-ce/venv/bin/python .claude/skills/run-terra-ce/navegador.py <<EOF
+abrir ?pesquisa
+digitar "Token de acesso" "$TOKEN"
+clicar "Entrar"
 selecionar "Município" "Salitre"
 clicar "Gerar arquivos para o QGIS"
 foto exportar.png

@@ -54,6 +54,14 @@ segredoJwt() {
     cat "$ESTADO/jwt"
 }
 
+# Segredo local da ferramenta de pesquisadores (/paineis/?pesquisa), gerado uma vez.
+segredoPesquisa() {
+    if [ ! -s "$ESTADO/pesquisa" ]; then
+        (umask 077; python3 -c 'import secrets; print(secrets.token_urlsafe(48))' > "$ESTADO/pesquisa")
+    fi
+    cat "$ESTADO/pesquisa"
+}
+
 exportarAmbienteMiniserver() {
     # TABLE_DADOS_RESERVATORIOS: o mesmo nome da docker-compose.stack.yml; o padrão do
     # config.py é "reseratorios_ceara" (sic).
@@ -130,7 +138,7 @@ subirMiniserver() {
 subirDashboard() {
     if vivo dashboard; then echo "dashboard: já no ar"; return; fi
     portaOcupada "$PORTA_DASHBOARD" && falhar "porta $PORTA_DASHBOARD ocupada (defina PORTA_DASHBOARD)"
-    (cd "$DASHBOARD" && JWT_SECRET=$(segredoJwt) DATA_SERVICE_URL="http://127.0.0.1:$PORTA_API" exec setsid \
+    (cd "$DASHBOARD" && JWT_SECRET=$(segredoJwt) PESQUISA_SECRET=$(segredoPesquisa) DATA_SERVICE_URL="http://127.0.0.1:$PORTA_API" exec setsid \
         "$VENV_DASHBOARD/bin/python" -m streamlit run app.py --server.port "$PORTA_DASHBOARD" \
         --server.address 127.0.0.1 --server.headless true) > "$ESTADO/dashboard.log" 2>&1 < /dev/null &
     echo $! > "$ESTADO/dashboard.pid"
@@ -173,6 +181,8 @@ case "${1:-}" in
     subir) subirBanco; carregarDados; subirMiniserver; subirDashboard ;;
     estado) estado ;;
     api) [ -n "${2:-}" ] || falhar "uso: pilha.sh api ROTA"; api "$2" ;;
+    token-pesquisa) (cd "$DASHBOARD" && PESQUISA_SECRET=$(segredoPesquisa) "$VENV_DASHBOARD/bin/python" \
+        -m modules.acessoPesquisa --pesquisador "run-terra-ce" --dias "${2:-1}" | tail -1) ;;
     reiniciar) parar dashboard; parar miniserver; subirMiniserver; subirDashboard ;;
     descer)
         parar dashboard; parar miniserver
