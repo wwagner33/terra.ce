@@ -182,14 +182,19 @@ O dashboard percebe a carga nova em até 5 minutos e descarta o cache sozinho.
 
 ## Voltar à versão anterior
 
-Mude `TGDM_TAG` e `DFUNDCE_TAG` para `1.2.0` e atualize a stack com o *Re-pull image*
-desligado. As imagens 1.2.0 não ficam no Docker Hub: vêm das que o servidor já tem em
-*Images*, que não devem ser apagadas enquanto a 1.3.0 não estiver estável. O esquema do
-banco é o mesmo, e a 1.2.0 mostra a malha que estiver no banco.
+As imagens 1.2.0 foram apagadas do Docker Hub e do servidor em 30/11/2026. Restam só as
+cópias no computador de quem publica as imagens (`podman images | grep 1.2.0`). Numa
+emergência, elas voltam ao servidor como na opção A da carga: `podman save` de cada uma,
+*Images → Import* no Portainer e, na stack, `TGDM_TAG` e `DFUNDCE_TAG` em `1.2.0`, com o
+*Re-pull image* desligado. O esquema do banco é o mesmo, e a 1.2.0 mostra a malha que
+estiver no banco.
 
 **Nunca use a 1.2.0 com `IMPORTAR_DADOS_NA_INICIALIZACAO=true`**: a imagem 1.2.0 do
 miniserver traz a malha de 2025 e a recarrega por cima da atual. Para voltar também aos
 dados antigos, restaure o backup do passo 2.
+
+Desde a 1.3.0, as imagens não levam dados nem segredos, e a tag pode continuar no Docker
+Hub depois que sair a versão seguinte. Aí, voltar é só mudar as tags e atualizar a stack.
 
 ## Observações
 
