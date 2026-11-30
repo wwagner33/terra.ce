@@ -107,7 +107,34 @@ Depois de conferir, apague o backup de dentro do volume, se tiver criado:
 
 As imagens estão fixadas por versão. Para atualizar, em *Stacks → terrace*,
 mude `TGDM_TAG` e `DFUNDCE_TAG` nas variáveis e clique em *Update the stack*
-com *Re-pull image* ligado. Atualize sempre os dois juntos.
+com *Re-pull image* ligado. Quando sair versão nova dos dois, atualize os dois juntos.
+A 1.3.1 é só do dashboard: `DFUNDCE_TAG=1.3.1` com `TGDM_TAG=1.3.0`.
+
+## Acesso de pesquisadores à exportação para o QGIS
+
+Desde a 1.3.1 do dashboard, a exportação para o QGIS saiu do menu. Ela abre em
+<https://terrace.virtual.ufc.br/paineis/?pesquisa> e só com um token de acesso
+gerado por você, com o nome do pesquisador e a data de expiração.
+
+1. Uma vez só: gere um segredo no seu computador com
+   `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`, ponha em
+   `PESQUISA_SECRET` nas variáveis da stack (sem aspas, diferente do `JWT_SECRET`)
+   e atualize a stack. Sem ele, a página mostra que a ferramenta não está habilitada.
+2. Para cada pesquisador, em *Containers → terrace-dashboard → Console*
+   (`/bin/bash`, *Connect*):
+
+   ```bash
+   python -m modules.acessoPesquisa --pesquisador "Maria Souza (UFC)" --ate 2027-03-31
+   ```
+
+   Envie ao pesquisador o endereço e o token (a última linha). Anote o identificador
+   mostrado pelo comando.
+3. Para cortar um acesso antes do prazo, ponha o identificador em
+   `PESQUISA_TOKENS_REVOGADOS` (vários separados por vírgula) e atualize a stack.
+   Trocar o `PESQUISA_SECRET` corta todos.
+
+Os logs do `terrace-dashboard` registram cada entrada e cada pacote pedido, em
+linhas que começam com `[pesquisa]`.
 
 ## Carregar uma malha nova
 

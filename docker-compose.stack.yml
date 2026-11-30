@@ -82,7 +82,7 @@ services:
     restart: unless-stopped
 
   dfundce:
-    image: docker.io/wellingtonwfsarmento/dashboard-fundiario-ceara:${DFUNDCE_TAG:-1.3.0}
+    image: docker.io/wellingtonwfsarmento/dashboard-fundiario-ceara:${DFUNDCE_TAG:-1.3.1}
     container_name: terrace-dashboard
     depends_on:
       - tgdmserver
@@ -93,6 +93,11 @@ services:
       - JWT_SECRET=${JWT_SECRET:?defina JWT_SECRET, o mesmo para miniserver e dashboard}
       # Chave dos basemaps da CARTO (restrita a terrace.virtual.ufc.br). Vazia: OpenStreetMap.
       - CARTO_API_KEY=${CARTO_API_KEY:-}
+      # Ferramenta de pesquisadores (exportação para o QGIS em /paineis/?pesquisa). Segredo que
+      # assina os tokens dos pesquisadores, diferente do JWT_SECRET. Vazio: a ferramenta fica fechada.
+      - PESQUISA_SECRET=${PESQUISA_SECRET:-}
+      # Identificadores de tokens revogados antes do prazo, separados por vírgula.
+      - PESQUISA_TOKENS_REVOGADOS=${PESQUISA_TOKENS_REVOGADOS:-}
     ports:
       - "8501:8501"
     networks:
