@@ -71,9 +71,10 @@ services:
       # Só na própria máquina do servidor (por exemplo, para o Terra-AI).
       # O dashboard fala com o miniserver pela rede interna terra_network.
       - "127.0.0.1:8000:8000"
-    # Carga de uma malha nova (veja IMPLANTACAO_PORTAINER.md): descomente as duas linhas
-    # abaixo, troque /opt/terrace/datasets pela pasta do servidor com malha_fundiaria_ceara.csv
-    # e use IMPORTAR_DADOS_NA_INICIALIZACAO=true. Depois da carga, comente de novo e volte a false.
+    # Carga de uma malha nova: veja IMPLANTACAO_PORTAINER.md. Sem SSH no servidor, use a imagem
+    # de uso único e deixe este bloco comentado. Com SSH: descomente as duas linhas abaixo, ponha
+    # malha_fundiaria_ceara.csv em /opt/terrace/datasets e use IMPORTAR_DADOS_NA_INICIALIZACAO=true.
+    # Depois da carga, comente de novo e volte a false.
     # volumes:
     #   - /opt/terrace/datasets:/tgdmserver/datasets:ro
     networks:

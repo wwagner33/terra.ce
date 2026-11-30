@@ -112,37 +112,84 @@ com *Re-pull image* ligado. Atualize sempre os dois juntos.
 ## Carregar uma malha nova
 
 Desde a 1.3.0, a imagem do miniserver não traz os CSVs: eles têm dados pessoais e não
-podem ir para o Docker Hub. A malha nova chega por uma pasta do servidor, montada só
-durante a carga. A carga troca o conteúdo da tabela numa transação só, então os lotes
-que saíram da malha não ficam no banco.
+podem ir para o Docker Hub. A carga troca o conteúdo da tabela numa transação só: os lotes
+que saíram da malha não ficam no banco, e uma falha no meio deixa a malha anterior intacta.
 
-1. Copie a malha para uma pasta do servidor, por exemplo `/opt/terrace/datasets`, com o
-   nome `malha_fundiaria_ceara.csv`. Se ela vier cifrada (`.csv.zst.gpg`):
+O console do Portainer abre dentro de um container e não alcança as pastas do servidor.
+Sem SSH no servidor, a malha vai numa imagem de uso único, enviada pelo próprio Portainer
+(opção A, usada na carga de 29/11/2026). Com SSH, dá para montar uma pasta do servidor
+(opção B). Nos dois casos, a cópia cifrada (`.csv.zst.gpg`) é decifrada no seu computador.
+
+### Opção A: imagem de uso único, só com o Portainer
+
+1. No seu computador, numa pasta fora dos repositórios, ponha o `malha_fundiaria_ceara.csv`
+   e um arquivo `Containerfile` com a versão do miniserver em produção:
+
+   ```dockerfile
+   # Carga única da malha. Não publicar no Docker Hub: a imagem leva a malha fundiária.
+   FROM docker.io/wellingtonwfsarmento/terra-geodata-mini-server:1.3.0
+   COPY --chmod=644 malha_fundiaria_ceara.csv /tgdmserver/datasets/malha_fundiaria_ceara.csv
+   ```
+
+   Gere a imagem e o arquivo de envio. **Nunca dê `push` da tag `-carga`.**
 
    ```bash
-   gpg -d malha_fundiaria_ceara_DDMMAAAA.csv.zst.gpg | zstd -d > /opt/terrace/datasets/malha_fundiaria_ceara.csv
+   podman build --format docker -t docker.io/wellingtonwfsarmento/terra-geodata-mini-server:1.3.0-carga .
+   podman save --format docker-archive docker.io/wellingtonwfsarmento/terra-geodata-mini-server:1.3.0-carga | gzip > carga.tar.gz
+   ```
+
+2. No Portainer, em *Images → Import*, envie o `carga.tar.gz` (cerca de 270 MB) e confira
+   a tag `1.3.0-carga` na lista.
+3. Em *Stacks → terrace*, deixe **comentado** o bloco `volumes` do `tgdmserver` (uma pasta
+   montada esconde o CSV da imagem) e mude as variáveis `TGDM_TAG` para `1.3.0-carga` e
+   `IMPORTAR_DADOS_NA_INICIALIZACAO` para `true`. Clique em *Update the stack* com o
+   *Re-pull image* **desligado**: a imagem não existe no Docker Hub.
+4. Nos logs do `terrace-gdmserver`, espere o `RESUMO DA IMPORTAÇÃO UNIFICADA`. A malha deve
+   aparecer como `✓ SUCESSO`, com o número de lotes do CSV. As outras tabelas aparecem como
+   `✗ ERRO` (arquivo não encontrado) e ficam como estavam. No console do `terrace-postgres`:
+
+   ```bash
+   psql -U terra -d geodata -tAc "select count(*), count(distinct lote_id) from malha_fundiaria_ceara"
+   ```
+
+   Os dois números devem ser o número de lotes do CSV.
+5. Volte `TGDM_TAG` para a versão normal e `IMPORTAR_DADOS_NA_INICIALIZACAO` para `false` e
+   atualize a stack. Sem isso, cada reinício refaz a carga.
+6. Apague a `1.3.0-carga` em *Images* no Portainer e, no seu computador, a imagem
+   (`podman rmi`) e o `carga.tar.gz`.
+
+### Opção B: pasta do servidor, com SSH
+
+1. Copie a malha para `/opt/terrace/datasets/malha_fundiaria_ceara.csv` (por exemplo, com
+   `scp -C`). O miniserver roda como o usuário `terra` (uid 10001), então a pasta e o
+   arquivo precisam ser legíveis por outros usuários:
+
+   ```bash
    chmod 755 /opt/terrace/datasets && chmod 644 /opt/terrace/datasets/malha_fundiaria_ceara.csv
    ```
 
    Os outros CSVs (municípios, regiões, assentamentos e reservatórios) só precisam ir se
    também mudaram.
-2. Em *Stacks → terrace → Editor*, descomente o bloco `volumes` do serviço `tgdmserver`,
-   ajuste o caminho da pasta e mude a variável `IMPORTAR_DADOS_NA_INICIALIZACAO` para
-   `true`. Clique em *Update the stack*.
-3. Nos logs do `terrace-gdmserver`, espere o `RESUMO DA IMPORTAÇÃO UNIFICADA`. A malha
-   deve aparecer como `✓ SUCESSO`, com o número de lotes do CSV. As tabelas cujo CSV não
-   está na pasta aparecem como `✗ ERRO` (arquivo não encontrado) e ficam como estavam.
-4. Comente de novo o bloco `volumes`, volte `IMPORTAR_DADOS_NA_INICIALIZACAO` para `false`
-   e atualize a stack. Sem isso, cada reinício refaz a carga.
-5. Apague o CSV (e a cópia cifrada) do servidor: os dados já estão no banco.
+2. Em *Stacks → terrace → Editor*, descomente o bloco `volumes` do `tgdmserver`, ajuste o
+   caminho da pasta, mude `IMPORTAR_DADOS_NA_INICIALIZACAO` para `true` e atualize a stack.
+3. Confira os logs e a contagem como no passo 4 da opção A. `Arquivo CSV não encontrado`
+   na malha quer dizer que o arquivo não está na pasta, tem outro nome ou não pode ser lido
+   (permissões ou SELinux). Se a pasta não existia, o Docker a criou vazia.
+4. Comente de novo o bloco `volumes`, volte `IMPORTAR_DADOS_NA_INICIALIZACAO` para `false`,
+   atualize a stack e apague o CSV do servidor.
 
 O dashboard percebe a carga nova em até 5 minutos e descarta o cache sozinho.
 
 ## Voltar à versão anterior
 
-Mude `TGDM_TAG=1.1.0` e `DFUNDCE_TAG=1.1.1` e atualize a stack. O volume é
-compatível. Atenção: o miniserver 1.1.0 volta a duplicar assentamentos,
-reservatórios e regiões a cada reinício.
+Mude `TGDM_TAG` e `DFUNDCE_TAG` para `1.2.0` e atualize a stack com o *Re-pull image*
+desligado. As imagens 1.2.0 não ficam no Docker Hub: vêm das que o servidor já tem em
+*Images*, que não devem ser apagadas enquanto a 1.3.0 não estiver estável. O esquema do
+banco é o mesmo, e a 1.2.0 mostra a malha que estiver no banco.
+
+**Nunca use a 1.2.0 com `IMPORTAR_DADOS_NA_INICIALIZACAO=true`**: a imagem 1.2.0 do
+miniserver traz a malha de 2025 e a recarrega por cima da atual. Para voltar também aos
+dados antigos, restaure o backup do passo 2.
 
 ## Observações
 
