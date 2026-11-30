@@ -107,13 +107,121 @@ Depois de conferir, apague o backup de dentro do volume, se tiver criado:
 
 As imagens estão fixadas por versão. Para atualizar, em *Stacks → terrace*,
 mude `TGDM_TAG` e `DFUNDCE_TAG` nas variáveis e clique em *Update the stack*
-com *Re-pull image* ligado. Atualize sempre os dois juntos.
+com *Re-pull image* ligado. Quando sair versão nova dos dois, atualize os dois juntos.
+A 1.3.1 é só do dashboard: `DFUNDCE_TAG=1.3.1` com `TGDM_TAG=1.3.0`.
+
+## Acesso de pesquisadores à exportação para o QGIS
+
+Desde a 1.3.1 do dashboard, a exportação para o QGIS saiu do menu. Ela abre em
+<https://terrace.virtual.ufc.br/paineis/?pesquisa> e só com um token de acesso
+gerado por você, com o nome do pesquisador e a data de expiração.
+
+1. Uma vez só: gere um segredo no seu computador com
+   `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`, ponha em
+   `PESQUISA_SECRET` nas variáveis da stack (sem aspas, diferente do `JWT_SECRET`)
+   e atualize a stack. Sem ele, a página mostra que a ferramenta não está habilitada.
+2. Para cada pesquisador, em *Containers → terrace-dashboard → Console*
+   (`/bin/bash`, *Connect*):
+
+   ```bash
+   python -m modules.acessoPesquisa --pesquisador "Maria Souza (UFC)" --ate 2027-03-31
+   ```
+
+   Envie ao pesquisador o endereço e o token (a última linha). Anote o identificador
+   mostrado pelo comando.
+3. Para cortar um acesso antes do prazo, ponha o identificador em
+   `PESQUISA_TOKENS_REVOGADOS` (vários separados por vírgula) e atualize a stack.
+   Trocar o `PESQUISA_SECRET` corta todos.
+
+Os logs do `terrace-dashboard` registram cada entrada e cada pacote pedido, em
+linhas que começam com `[pesquisa]`.
+
+## Carregar uma malha nova
+
+Desde a 1.3.0, a imagem do miniserver não traz os CSVs: eles têm dados pessoais e não
+podem ir para o Docker Hub. A carga troca o conteúdo da tabela numa transação só: os lotes
+que saíram da malha não ficam no banco, e uma falha no meio deixa a malha anterior intacta.
+
+O console do Portainer abre dentro de um container e não alcança as pastas do servidor.
+Sem SSH no servidor, a malha vai numa imagem de uso único, enviada pelo próprio Portainer
+(opção A, usada na carga de 29/11/2026). Com SSH, dá para montar uma pasta do servidor
+(opção B). Nos dois casos, a cópia cifrada (`.csv.zst.gpg`) é decifrada no seu computador.
+
+### Opção A: imagem de uso único, só com o Portainer
+
+1. No seu computador, numa pasta fora dos repositórios, ponha o `malha_fundiaria_ceara.csv`
+   e um arquivo `Containerfile` com a versão do miniserver em produção:
+
+   ```dockerfile
+   # Carga única da malha. Não publicar no Docker Hub: a imagem leva a malha fundiária.
+   FROM docker.io/wellingtonwfsarmento/terra-geodata-mini-server:1.3.0
+   COPY --chmod=644 malha_fundiaria_ceara.csv /tgdmserver/datasets/malha_fundiaria_ceara.csv
+   ```
+
+   Gere a imagem e o arquivo de envio. **Nunca dê `push` da tag `-carga`.**
+
+   ```bash
+   podman build --format docker -t docker.io/wellingtonwfsarmento/terra-geodata-mini-server:1.3.0-carga .
+   podman save --format docker-archive docker.io/wellingtonwfsarmento/terra-geodata-mini-server:1.3.0-carga | gzip > carga.tar.gz
+   ```
+
+2. No Portainer, em *Images → Import*, envie o `carga.tar.gz` (cerca de 270 MB) e confira
+   a tag `1.3.0-carga` na lista.
+3. Em *Stacks → terrace*, deixe **comentado** o bloco `volumes` do `tgdmserver` (uma pasta
+   montada esconde o CSV da imagem) e mude as variáveis `TGDM_TAG` para `1.3.0-carga` e
+   `IMPORTAR_DADOS_NA_INICIALIZACAO` para `true`. Clique em *Update the stack* com o
+   *Re-pull image* **desligado**: a imagem não existe no Docker Hub.
+4. Nos logs do `terrace-gdmserver`, espere o `RESUMO DA IMPORTAÇÃO UNIFICADA`. A malha deve
+   aparecer como `✓ SUCESSO`, com o número de lotes do CSV. As outras tabelas aparecem como
+   `✗ ERRO` (arquivo não encontrado) e ficam como estavam. No console do `terrace-postgres`:
+
+   ```bash
+   psql -U terra -d geodata -tAc "select count(*), count(distinct lote_id) from malha_fundiaria_ceara"
+   ```
+
+   Os dois números devem ser o número de lotes do CSV.
+5. Volte `TGDM_TAG` para a versão normal e `IMPORTAR_DADOS_NA_INICIALIZACAO` para `false` e
+   atualize a stack. Sem isso, cada reinício refaz a carga.
+6. Apague a `1.3.0-carga` em *Images* no Portainer e, no seu computador, a imagem
+   (`podman rmi`) e o `carga.tar.gz`.
+
+### Opção B: pasta do servidor, com SSH
+
+1. Copie a malha para `/opt/terrace/datasets/malha_fundiaria_ceara.csv` (por exemplo, com
+   `scp -C`). O miniserver roda como o usuário `terra` (uid 10001), então a pasta e o
+   arquivo precisam ser legíveis por outros usuários:
+
+   ```bash
+   chmod 755 /opt/terrace/datasets && chmod 644 /opt/terrace/datasets/malha_fundiaria_ceara.csv
+   ```
+
+   Os outros CSVs (municípios, regiões, assentamentos e reservatórios) só precisam ir se
+   também mudaram.
+2. Em *Stacks → terrace → Editor*, descomente o bloco `volumes` do `tgdmserver`, ajuste o
+   caminho da pasta, mude `IMPORTAR_DADOS_NA_INICIALIZACAO` para `true` e atualize a stack.
+3. Confira os logs e a contagem como no passo 4 da opção A. `Arquivo CSV não encontrado`
+   na malha quer dizer que o arquivo não está na pasta, tem outro nome ou não pode ser lido
+   (permissões ou SELinux). Se a pasta não existia, o Docker a criou vazia.
+4. Comente de novo o bloco `volumes`, volte `IMPORTAR_DADOS_NA_INICIALIZACAO` para `false`,
+   atualize a stack e apague o CSV do servidor.
+
+O dashboard percebe a carga nova em até 5 minutos e descarta o cache sozinho.
 
 ## Voltar à versão anterior
 
-Mude `TGDM_TAG=1.1.0` e `DFUNDCE_TAG=1.1.1` e atualize a stack. O volume é
-compatível. Atenção: o miniserver 1.1.0 volta a duplicar assentamentos,
-reservatórios e regiões a cada reinício.
+As imagens 1.2.0 foram apagadas do Docker Hub e do servidor em 30/11/2026. Restam só as
+cópias no computador de quem publica as imagens (`podman images | grep 1.2.0`). Numa
+emergência, elas voltam ao servidor como na opção A da carga: `podman save` de cada uma,
+*Images → Import* no Portainer e, na stack, `TGDM_TAG` e `DFUNDCE_TAG` em `1.2.0`, com o
+*Re-pull image* desligado. O esquema do banco é o mesmo, e a 1.2.0 mostra a malha que
+estiver no banco.
+
+**Nunca use a 1.2.0 com `IMPORTAR_DADOS_NA_INICIALIZACAO=true`**: a imagem 1.2.0 do
+miniserver traz a malha de 2025 e a recarrega por cima da atual. Para voltar também aos
+dados antigos, restaure o backup do passo 2.
+
+Desde a 1.3.0, as imagens não levam dados nem segredos, e a tag pode continuar no Docker
+Hub depois que sair a versão seguinte. Aí, voltar é só mudar as tags e atualizar a stack.
 
 ## Observações
 
